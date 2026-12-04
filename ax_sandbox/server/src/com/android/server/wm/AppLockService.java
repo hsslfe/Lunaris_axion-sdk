@@ -480,7 +480,8 @@ public class AppLockService {
             refreshSessionTimestamp(mLastFocusedAppKey);
             scheduleTimeoutLock(mLastFocusedAppKey);
             if (mRepository.getLockBehavior() == LOCK_BEHAVIOR_ON_LEAVE
-                    && mUnlockedApps.contains(mLastFocusedAppKey)) {
+                    && mUnlockedApps.contains(mLastFocusedAppKey)
+                    && !isSessionActiveOnOtherDisplay(mLastFocusedAppKey, Display.DEFAULT_DISPLAY)) {
                 lockSessionKey(mLastFocusedAppKey);
             }
         }
@@ -560,7 +561,10 @@ public class AppLockService {
      */
     public void onStartActivityFromRecents(Task task) {
         if (mRepository.getLockBehavior() == LOCK_BEHAVIOR_ON_LEAVE) {
-            clearUnlockedApp();
+            final int displayId = (task != null) ? task.getDisplayId() : Display.DEFAULT_DISPLAY;
+            final Set<String> keep = new HashSet<>(2);
+            collectActiveUnlockedAppsOnOtherDisplays(displayId, keep);
+            lockAllSessionsExcept(keep);
         }
         lockTopApp(task, "startActivityFromRecents");
     }
@@ -586,15 +590,7 @@ public class AppLockService {
         // the pausing activity.
         mAtms.mH.post(() -> {
             synchronized (mAtms.mGlobalLock) {
-                ActivityRecord top = mAtms.mRootWindowContainer.getTopResumedActivity();
-                // Our own credential screen is on top: keep the session unlocked.
-                if (top != null && top.intent != null
-                        && isAuthActivity(top.intent.getComponent())) {
-                    return;
-                }
-                // The app is still in the foreground (in-app navigation).
-                if (top != null && top.mUserId == userId
-                        && TextUtils.equals(top.packageName, packageName)) {
+                if (isAppForegroundOnAnyDisplay(packageName, userId, true /* keepForAuthPrompt */)) {
                     return;
                 }
                 markSessionLocked(packageName, userId);
@@ -622,7 +618,9 @@ public class AppLockService {
     public void getRecentTasksCheck(int callingUid, int userId) {
         if (!mRepository.isCheckRecentTasks() || !hasLockedPackages()) return;
         if (mRepository.getLockBehavior() == LOCK_BEHAVIOR_ON_LEAVE) {
-            lockAllSessionsAndNotify();
+            final Set<String> keep = new HashSet<>(2);
+            collectActiveUnlockedAppsOnOtherDisplays(Display.DEFAULT_DISPLAY, keep);
+            lockAllSessionsExcept(keep);
         }
     }
 
@@ -646,6 +644,7 @@ public class AppLockService {
         if (ownerKey != null) {
             keep.add(ownerKey);
         }
+        collectActiveUnlockedAppsOnOtherDisplays(r.getDisplayId(), keep);
         lockAllSessionsExcept(keep);
 
         // Refreshing the timestamps on every resume made the timeout look permanently fresh.
@@ -675,8 +674,15 @@ public class AppLockService {
 
     public void removeTask(Task task, String reason) {
         if (task == null || !hasLockedPackages()) return;
+        final int behavior = mRepository.getLockBehavior();
+        if (behavior != LOCK_BEHAVIOR_ON_LEAVE && behavior != LOCK_BEHAVIOR_ON_KILL) {
+            return;
+        }
         String pkg = task.getBasePackageName();
-        if (pkg != null && isAppLocked(pkg, task.mUserId)) {
+        if (!TextUtils.isEmpty(pkg)
+                && mRepository.isAppLocked(pkg, task.mUserId)
+                && !isSessionActiveOnOtherDisplay(
+                        sessionKey(task.mUserId, pkg), task.getDisplayId())) {
             markSessionLocked(pkg, task.mUserId);
         }
     }
@@ -792,9 +798,98 @@ public class AppLockService {
     }
 
     private boolean isActiveTopApp(String packageName, int userId) {
+        return isAppForegroundOnAnyDisplay(packageName, userId, false /* keepForAuthPrompt */);
+    }
+
+    /**
+     * Collects already-unlocked session keys whose app (or transient child activity) is currently
+     * the top running activity on any awake display other than {@code excludeDisplayId}.
+     *
+     * <p>Never adds a key that is not already in {@link #mUnlockedApps}, so locked apps on
+     * secondary displays are never implicitly unlocked without authentication.
+     */
+    private void collectActiveUnlockedAppsOnOtherDisplays(
+            int excludeDisplayId, Set<String> outKeep) {
+        if (mUnlockedApps.isEmpty() || mAtms == null || mAtms.mRootWindowContainer == null) {
+            return;
+        }
         synchronized (mAtms.mGlobalLock) {
-            ActivityRecord top = mAtms.mRootWindowContainer.getTopResumedActivity();
-            return top != null && top.mUserId == userId && TextUtils.equals(top.packageName, packageName);
+            final RootWindowContainer rwc = mAtms.mRootWindowContainer;
+            for (int i = rwc.getChildCount() - 1; i >= 0; --i) {
+                final DisplayContent dc = rwc.getChildAt(i);
+                if (dc == null || dc.getDisplayId() == excludeDisplayId || dc.shouldSleep()) {
+                    continue;
+                }
+                final ActivityRecord top = dc.topRunningActivity(true /* considerKeyguardState */);
+                if (top == null) {
+                    continue;
+                }
+                final String topKey = sessionKey(top);
+                if (mUnlockedApps.contains(topKey)) {
+                    outKeep.add(topKey);
+                }
+                final String ownerKey = getUnlockedTaskOwnerKey(top);
+                if (ownerKey != null) {
+                    outKeep.add(ownerKey);
+                }
+            }
+        }
+    }
+
+    private boolean isSessionActiveOnOtherDisplay(String sessionKey, int excludeDisplayId) {
+        if (TextUtils.isEmpty(sessionKey) || !mUnlockedApps.contains(sessionKey)) {
+            return false;
+        }
+        final Set<String> active = new HashSet<>(2);
+        collectActiveUnlockedAppsOnOtherDisplays(excludeDisplayId, active);
+        return active.contains(sessionKey);
+    }
+
+    private boolean isAppForegroundOnAnyDisplay(
+            String packageName, int userId, boolean keepForAuthPrompt) {
+        if (mAtms == null || mAtms.mRootWindowContainer == null) {
+            return false;
+        }
+        final String key = sessionKey(userId, packageName);
+        synchronized (mAtms.mGlobalLock) {
+            final RootWindowContainer rwc = mAtms.mRootWindowContainer;
+            for (int i = rwc.getChildCount() - 1; i >= 0; --i) {
+                final DisplayContent dc = rwc.getChildAt(i);
+                if (dc == null || dc.shouldSleep()) {
+                    continue;
+                }
+                final ActivityRecord top = dc.topRunningActivity(true /* considerKeyguardState */);
+                if (top == null) {
+                    continue;
+                }
+                if (keepForAuthPrompt && isMatchingAuthPrompt(top, key)) {
+                    return true;
+                }
+                if (top.mUserId == userId && TextUtils.equals(top.packageName, packageName)) {
+                    return true;
+                }
+                if (isTransientTopOfTaskOwner(top, key)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean isSessionForegroundOnAnyDisplay(String key, boolean keepForAuthPrompt) {
+        if (TextUtils.isEmpty(key)) {
+            return false;
+        }
+        int colon = key.indexOf(':');
+        if (colon <= 0 || colon >= key.length() - 1) {
+            return false;
+        }
+        try {
+            int userId = Integer.parseInt(key.substring(0, colon));
+            String packageName = key.substring(colon + 1);
+            return isAppForegroundOnAnyDisplay(packageName, userId, keepForAuthPrompt);
+        } catch (NumberFormatException ignored) {
+            return false;
         }
     }
 
@@ -874,9 +969,7 @@ public class AppLockService {
         cancelTimeoutLock(key);
         Runnable r = () -> {
             synchronized (mAtms.mGlobalLock) {
-                ActivityRecord top = mAtms.mRootWindowContainer.getTopResumedActivity();
-                String topKey = (top != null) ? sessionKey(top) : null;
-                if (!key.equals(topKey) && !isTransientTopOfTaskOwner(top, key)) {
+                if (!isSessionForegroundOnAnyDisplay(key, true /* keepForAuthPrompt */)) {
                     lockSessionKey(key);
                 }
                 mTimeoutRunnables.remove(key);
