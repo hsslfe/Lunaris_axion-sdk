@@ -20,6 +20,8 @@ import com.android.server.wm.Task;
 import com.android.server.wm.sandbox.apphide.AppHideRepository;
 import com.android.server.wm.sandbox.apphide.AppHideService;
 import com.android.server.wm.sandbox.apphide.HiddenNotificationController;
+import com.android.server.wm.sandbox.applist.AppListRepository;
+import com.android.server.wm.sandbox.applist.AppListService;
 import com.android.server.wm.sandbox.applock.AppLockRepository;
 import com.android.server.wm.sandbox.isolation.SandboxIsolationRepository;
 import com.android.server.wm.sandbox.isolation.SandboxIsolationService;
@@ -42,11 +44,13 @@ public final class AxSandboxService extends SystemService {
     private final AppHideRepository mAppHideRepository;
     private final SandboxIsolationRepository mIsolationRepository;
     private final SettingsSpoofRepository mSpoofRepository;
+    private final AppListRepository mAppListRepository;
 
     private final AppLockService mAppLockService;
     private final AppHideService mAppHideService;
     private final SandboxIsolationService mIsolationService;
     private final SettingsSpoofService mSpoofService;
+    private final AppListService mAppListService;
 
     private final BroadcastReceiver mPackageRemovedReceiver = new BroadcastReceiver() {
         @Override
@@ -107,12 +111,14 @@ public final class AxSandboxService extends SystemService {
         mAppHideRepository = new AppHideRepository(mContext);
         mIsolationRepository = new SandboxIsolationRepository(mContext);
         mSpoofRepository = new SettingsSpoofRepository(mContext);
+        mAppListRepository = new AppListRepository();
 
         HiddenNotificationController notifController = new HiddenNotificationController();
         mAppHideService = new AppHideService(mContext, mAppHideRepository, notifController);
         mAppLockService = new AppLockService(mContext, mAtms, mAppLockRepository);
         mIsolationService = new SandboxIsolationService(mIsolationRepository);
         mSpoofService = new SettingsSpoofService(mSpoofRepository);
+        mAppListService = new AppListService(mAppListRepository);
     }
 
     @Override
@@ -132,6 +138,7 @@ public final class AxSandboxService extends SystemService {
         mAppHideRepository.init();
         mIsolationRepository.init();
         mSpoofRepository.init();
+        mAppListService.init();
         // Resolve the credential activity once instead of on the first locked app launch.
         mAppLockService.init();
 
