@@ -8,7 +8,11 @@ package com.android.axion.blur
 import com.android.internal.graphics.drawable.AxBlurCustomization
 
 internal fun AxBlurCustomization.State.resolveRim(requested: AxBlurRim): AxBlurRim =
-    if (rim.enabled) AxBlurRimSettings.resolve(rim) else requested
+    when {
+        windowBlurDisabled && !effectsWithoutBlur -> requested
+        rim.enabled -> AxBlurRimSettings.resolve(rim)
+        else -> requested
+    }
 
 private object AxBlurRimSettings {
     private var config: AxBlurCustomization.Rim? = null
