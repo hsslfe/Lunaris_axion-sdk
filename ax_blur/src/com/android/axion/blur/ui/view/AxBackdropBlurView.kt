@@ -465,7 +465,7 @@ class AxBackdropBlurRenderer @JvmOverloads constructor(
     }
 
     private fun resolvedFallbackColor(): Int {
-        return if (useSettingsBlurRadius && !systemBlurEnabled) fallbackColor
+        return if (useSettingsBlurRadius && !systemBlurEnabled && !customizationState.effectsWithoutBlur) fallbackColor
             else customizationState.resolveTint(view.context, fallbackColor)
     }
 

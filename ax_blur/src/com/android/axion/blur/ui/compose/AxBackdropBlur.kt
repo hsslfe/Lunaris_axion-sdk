@@ -728,7 +728,9 @@ private class AxBackdropBlurNode(
                     return
                 }
                 drawOverlay(
-                    if (settings.enabled && settings.customization.tintEnabled) tint else fallbackColor,
+                    if ((settings.enabled || settings.customization.effectsWithoutBlur) &&
+                        settings.customization.tintEnabled
+                    ) tint else fallbackColor,
                 )
             }
             drawContent()

@@ -173,6 +173,13 @@ class AxViewBackdropBlur @JvmOverloads constructor(
         return enabled
     }
 
+    // Use the canvas directly for decoration. Never register a zero-radius
+    // surface as a blur source or start tracking frames just to draw the rim.
+    internal fun hasStaticEffects(): Boolean =
+        applyGlobalCustomization && customizationState.effectsWithoutBlur &&
+            customizationState.windowBlurDisabled &&
+            (customizationState.tintEnabled || (applyGlobalRim && customizationState.rim.enabled))
+
     fun isCrossWindowBlurActive(): Boolean {
         return globalBlurEnabled &&
             hasRequiredWindowFocus() &&
@@ -732,6 +739,13 @@ class AxViewBackdropBlur @JvmOverloads constructor(
         val tintAlpha = localDrawableAlpha(alphaState)
         if (crossWindowAlpha <= 0) {
             clearKey(key)
+            return true
+        }
+        if (hasStaticEffects()) {
+            clearKey(key)
+            if (left >= right || top >= bottom || !hasRequiredWindowFocus()) return false
+            drawOverlay(canvas, left, top, right, bottom, cornerRadii, cornerRadius, clipPath, tintAlpha)
+            lastCrossWindowAlpha = crossWindowAlpha
             return true
         }
         if (!canDrawGeometry(canvas, left, top, right, bottom)) {

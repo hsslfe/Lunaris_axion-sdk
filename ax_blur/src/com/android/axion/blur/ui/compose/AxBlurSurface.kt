@@ -242,7 +242,9 @@ fun Modifier.axBlurBackground(
     val trackedModifier = axBlurFrameTracking(blurEnabled, blur)
         .onGloballyPositioned { sourceCoordinates = it }
     return trackedModifier.drawWithContent {
-        val resolvedFallbackColor = if (blurEnabled && blur.isCrossWindowBlurActive() && overrides.tintEnabled) {
+        val resolvedFallbackColor = if (overrides.tintEnabled &&
+            ((blurEnabled && blur.isCrossWindowBlurActive()) || overrides.effectsWithoutBlur)
+        ) {
             Color(overrides.resolveTint(view.context, tintArgb))
         } else {
             fallbackColor

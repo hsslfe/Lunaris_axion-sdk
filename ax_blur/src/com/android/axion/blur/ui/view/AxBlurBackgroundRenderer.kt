@@ -57,6 +57,8 @@ class AxBlurBackgroundRenderer @JvmOverloads constructor(
         blur.setEnabled(enabled)
     }
 
+    fun hasStaticEffects(): Boolean = blur.hasStaticEffects()
+
     fun isCrossWindowBlurActive(): Boolean {
         return blur.isCrossWindowBlurActive()
     }
@@ -153,7 +155,7 @@ class AxBlurBackgroundRenderer @JvmOverloads constructor(
     }
 
     fun createBackgroundDrawable(background: GradientDrawable, overlayColor: Int): GradientDrawable {
-        return if (!isCrossWindowBlurActive()) background
+        return if (!isCrossWindowBlurActive() && !hasStaticEffects()) background
             else BlurGradientDrawable(this, background, overlayColor)
     }
 
@@ -163,7 +165,7 @@ class AxBlurBackgroundRenderer @JvmOverloads constructor(
         background: Drawable?,
         fallbackColor: Int = Color.TRANSPARENT,
     ): Boolean {
-        if (!isCrossWindowBlurActive()) return false
+        if (!isCrossWindowBlurActive() && !hasStaticEffects()) return false
         val current = background?.current
         return drawResolvedBackground(
             canvas,
@@ -177,7 +179,7 @@ class AxBlurBackgroundRenderer @JvmOverloads constructor(
         background: Drawable?,
         overlayColor: Int,
     ): Boolean {
-        if (!isCrossWindowBlurActive()) return false
+        if (!isCrossWindowBlurActive() && !hasStaticEffects()) return false
         return drawResolvedBackground(canvas, background, overlayColor)
     }
 
@@ -214,7 +216,7 @@ class AxBlurBackgroundRenderer @JvmOverloads constructor(
 
     @JvmOverloads
     fun draw(canvas: Canvas, target: View, overlayColor: Int, alpha: Int = surfaceAlpha): Boolean {
-        if (!isCrossWindowBlurActive()) return false
+        if (!isCrossWindowBlurActive() && !hasStaticEffects()) return false
         return withOverlayColor(overlayColor) {
             blur.draw(canvas, target, alpha)
         }
@@ -231,7 +233,7 @@ class AxBlurBackgroundRenderer @JvmOverloads constructor(
         overlayColor: Int,
         alpha: Int = surfaceAlpha,
     ): Boolean {
-        if (!isCrossWindowBlurActive()) return false
+        if (!isCrossWindowBlurActive() && !hasStaticEffects()) return false
         return withOverlayColor(overlayColor) {
             blur.draw(canvas, left, top, right, bottom, cornerRadius, alpha)
         }
@@ -248,7 +250,7 @@ class AxBlurBackgroundRenderer @JvmOverloads constructor(
         overlayColor: Int,
         alpha: Int,
     ): Boolean {
-        if (!isCrossWindowBlurActive()) return false
+        if (!isCrossWindowBlurActive() && !hasStaticEffects()) return false
         return withOverlayColor(overlayColor) {
             blur.draw(canvas, key, left, top, right, bottom, cornerRadius, alpha)
         }
@@ -265,7 +267,7 @@ class AxBlurBackgroundRenderer @JvmOverloads constructor(
         overlayColor: Int,
         alpha: Int,
     ): Boolean {
-        if (!isCrossWindowBlurActive()) return false
+        if (!isCrossWindowBlurActive() && !hasStaticEffects()) return false
         return withOverlayColor(overlayColor) {
             blur.draw(canvas, key, left, top, right, bottom, cornerRadii, alpha)
         }
@@ -280,7 +282,7 @@ class AxBlurBackgroundRenderer @JvmOverloads constructor(
         overlayColor: Int,
         alpha: Int = surfaceAlpha,
     ): Boolean {
-        if (!isCrossWindowBlurActive()) return false
+        if (!isCrossWindowBlurActive() && !hasStaticEffects()) return false
         return withOverlayColor(overlayColor) {
             blur.draw(canvas, bounds, clipPath, cornerRadius, alpha)
         }

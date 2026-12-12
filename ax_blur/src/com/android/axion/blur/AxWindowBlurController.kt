@@ -174,7 +174,7 @@ class AxWindowBlurController @JvmOverloads constructor(
         applyWindowBlur(supportedRadius, settings.customization.radiusEnabled)
         applySurfaceBlur(
             supportedRadius, alpha,
-            settings.customization.takeIf { settings.enabled && blurSupported },
+            settings.customization.takeIf { (settings.enabled && blurSupported) || it.effectsWithoutBlur },
             resolvedRim,
         )
     }
