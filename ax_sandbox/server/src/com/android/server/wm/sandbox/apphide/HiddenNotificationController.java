@@ -11,7 +11,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
+import java.util.function.BiPredicate;
 
 public class HiddenNotificationController {
     private static final String TAG = "AxSandbox.Notif";
@@ -19,12 +19,12 @@ public class HiddenNotificationController {
     private final RemoteCallbackList<IHiddenNotificationListener> mListeners = new RemoteCallbackList<>();
     private final Map<String, HiddenNotificationInfo> mHiddenNotifications = new HashMap<>();
 
-    private Function<String, Boolean> mIsPackageHidden;
+    private BiPredicate<String, Integer> mIsPackageHidden;
 
     public HiddenNotificationController() {
     }
 
-    public void setPackageHiddenChecker(Function<String, Boolean> checker) {
+    public void setPackageHiddenChecker(BiPredicate<String, Integer> checker) {
         mIsPackageHidden = checker;
     }
 
@@ -49,7 +49,7 @@ public class HiddenNotificationController {
     public void onHiddenNotificationPosted(HiddenNotificationInfo info) {
         if (info == null) return;
 
-        if (mIsPackageHidden != null && !mIsPackageHidden.apply(info.packageName)) {
+        if (mIsPackageHidden != null && !mIsPackageHidden.test(info.packageName, info.userId)) {
             Slog.w(TAG, "Rejecting notification from non-hidden package: " + info.packageName);
             return;
         }
@@ -87,13 +87,14 @@ public class HiddenNotificationController {
         mListeners.finishBroadcast();
     }
 
-    public void clearNotificationsForPackage(String packageName) {
+    public void clearNotificationsForPackage(String packageName, int userId) {
         if (packageName == null) return;
 
         List<String> keysToRemove = new ArrayList<>();
         synchronized (mHiddenNotifications) {
             for (Map.Entry<String, HiddenNotificationInfo> entry : mHiddenNotifications.entrySet()) {
-                if (packageName.equals(entry.getValue().packageName)) {
+                if (packageName.equals(entry.getValue().packageName)
+                        && (userId == android.os.UserHandle.USER_ALL || userId == entry.getValue().userId)) {
                     keysToRemove.add(entry.getKey());
                 }
             }

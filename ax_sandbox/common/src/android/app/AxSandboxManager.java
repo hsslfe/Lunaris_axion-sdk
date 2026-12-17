@@ -141,6 +141,32 @@ public class AxSandboxManager {
         }
     }
 
+    /** @hide */ public static final int HIDE_LAUNCHER = 1;
+    /** @hide */ public static final int HIDE_DISCOVERY = 2;
+    /** @hide */ public static final int BLOCK_LAUNCHES = 4;
+    /** @hide */ public static final int HIDE_NOTIFICATIONS = 8;
+    /** @hide */ public static final int HIDE_INSTALL_SOURCE = 16;
+    /** @hide */ public static final int HIDE_ALL = HIDE_LAUNCHER | HIDE_DISCOVERY
+            | BLOCK_LAUNCHES | HIDE_NOTIFICATIONS | HIDE_INSTALL_SOURCE;
+
+    /** @hide */
+    public int getHideFlags(@NonNull String packageName, int userId) {
+        try {
+            return getService().getSandboxHideFlags(packageName, userId);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    /** @hide */
+    public int updateHideFlags(@NonNull String packageName, int userId, int mask, int values) {
+        try {
+            return getService().updateSandboxHideFlags(packageName, userId, mask, values);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
     /** @hide */
     public boolean isPackageHidden(@NonNull String packageName, int userId) {
         try {

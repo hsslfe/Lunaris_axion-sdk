@@ -1,5 +1,8 @@
 package com.android.server.wm.sandbox.apphide;
 
+import static android.app.AxSandboxManager.HIDE_ALL;
+import static android.app.AxSandboxManager.HIDE_LAUNCHER;
+
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
@@ -19,10 +22,12 @@ import org.json.JSONObject;
 
 import java.lang.NumberFormatException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 public class AppHideRepository {
     private static final String KEY_HIDDEN_PKGS = "hidden_pkgs";
@@ -32,8 +37,10 @@ public class AppHideRepository {
     private final ContentResolver mContentResolver;
     private final Handler mBgHandler;
 
-    private final Set<String> mHiddenPackages = ConcurrentHashMap.newKeySet();
-    private final Set<String> mLauncherHiddenPackages = ConcurrentHashMap.newKeySet();
+    private static final String KEY_FLAGS = "app_hide_flags";
+    // Published snapshots keep package-manager queries free of settings I/O and locks.
+    private volatile Map<String, Integer> mFlags = Collections.emptyMap();
+    private boolean mSavePending;
 
     public AppHideRepository(Context context) {
         mContext = context;
@@ -81,73 +88,86 @@ public class AppHideRepository {
         return 0;
     }
 
-    public boolean isPackageHidden(String packageName, int userId) {
-        if (TextUtils.isEmpty(packageName)) return false;
-        return mHiddenPackages.contains(toKey(packageName, userId));
+    public int getFlags(String pkg, int userId) {
+        return mFlags.getOrDefault(toKey(pkg, userId), 0);
     }
 
-    public boolean isPackageHiddenFromLauncher(String packageName, int userId) {
-        if (TextUtils.isEmpty(packageName)) return false;
-        return mLauncherHiddenPackages.contains(toKey(packageName, userId));
+    public boolean isPackageHidden(String pkg, int userId) {
+        return getFlags(pkg, userId) == HIDE_ALL;
+    }
+
+    public boolean isPackageHiddenFromLauncher(String pkg, int userId) {
+        return (getFlags(pkg, userId) & HIDE_LAUNCHER) != 0;
+    }
+
+    private List<String> packagesFor(int userId, int mask) {
+        List<String> result = new ArrayList<>();
+        mFlags.forEach((key, flags) -> {
+            if (getUserId(key) == userId && (flags & mask) == mask) {
+                result.add(getPackageName(key));
+            }
+        });
+        return result;
     }
 
     public List<String> getHiddenPackages(int userId) {
-        List<String> result = new ArrayList<>();
-        for (String key : mHiddenPackages) {
-            if (getUserId(key) == userId) {
-                result.add(getPackageName(key));
-            }
-        }
-        return result;
+        return packagesFor(userId, HIDE_ALL);
     }
 
     public List<String> getHiddenFromLauncherPackages(int userId) {
-        List<String> result = new ArrayList<>();
-        for (String key : mLauncherHiddenPackages) {
-            if (getUserId(key) == userId) {
-                result.add(getPackageName(key));
-            }
-        }
-        return result;
+        return packagesFor(userId, HIDE_LAUNCHER);
     }
 
     public Set<String> getAllHiddenPackages(int userId) {
-        Set<String> all = new HashSet<>(getHiddenPackages(userId));
-        all.addAll(getHiddenFromLauncherPackages(userId));
-        return all;
+        Set<String> result = new HashSet<>(getHiddenPackages(userId));
+        result.addAll(getHiddenFromLauncherPackages(userId));
+        return result;
     }
 
-    public boolean setPackageHidden(String packageName, boolean hidden, int userId) {
-        if (TextUtils.isEmpty(packageName)) return false;
-        String key = toKey(packageName, userId);
-        boolean changed = hidden ? mHiddenPackages.add(key) : mHiddenPackages.remove(key);
-        if (changed) {
-            scheduleSave();
-            broadcastPackageChange(packageName, userId);
+    public boolean setPackageHidden(String pkg, boolean hidden, int userId) {
+        return updateFlags(pkg, userId, HIDE_ALL, hidden ? HIDE_ALL : 0);
+    }
+
+    public boolean setPackageHiddenFromLauncher(String pkg, boolean hidden, int userId) {
+        return updateFlags(pkg, userId, HIDE_LAUNCHER, hidden ? HIDE_LAUNCHER : 0);
+    }
+
+    public synchronized boolean updateFlags(String pkg, int userId, int mask, int values) {
+        if (TextUtils.isEmpty(pkg) || pkg.indexOf(':') >= 0 || userId < 0
+                || (mask & ~HIDE_ALL) != 0 || (values & ~mask) != 0) return false;
+        String key = toKey(pkg, userId);
+        int old = mFlags.getOrDefault(key, 0);
+        int next = (old & ~mask) | values;
+        if (old == next) return false;
+        Map<String, Integer> copy = new HashMap<>(mFlags);
+        if (next == 0) copy.remove(key);
+        else copy.put(key, next);
+        mFlags = copy;
+        if (!mSavePending) {
+            mSavePending = true;
+            mBgHandler.post(this::saveConfig);
         }
-        return changed;
+        if (((old ^ next) & HIDE_LAUNCHER) != 0) broadcastPackageChange(pkg, userId);
+        return true;
     }
 
-    public boolean setPackageHiddenFromLauncher(String packageName, boolean hidden, int userId) {
-        if (TextUtils.isEmpty(packageName)) return false;
-        String key = toKey(packageName, userId);
-        boolean changed = hidden ? mLauncherHiddenPackages.add(key) : mLauncherHiddenPackages.remove(key);
-        if (changed) {
-            scheduleSave();
-            broadcastPackageChange(packageName, userId);
-        }
-        return changed;
-    }
-
-    private void loadConfig() {
+    private synchronized void loadConfig() {
+        if (mSavePending) return;
         JSONObject config = SandboxConfigStorage.readConfig(mContentResolver);
-        Set<String> hiddenPkgs = loadSet(config, KEY_HIDDEN_PKGS);
-        Set<String> launcherHiddenPkgs = loadSet(config, KEY_LAUNCHER_HIDDEN_PKGS);
-
-        mHiddenPackages.removeIf(p -> !hiddenPkgs.contains(p));
-        mHiddenPackages.addAll(hiddenPkgs);
-        mLauncherHiddenPackages.removeIf(p -> !launcherHiddenPkgs.contains(p));
-        mLauncherHiddenPackages.addAll(launcherHiddenPkgs);
+        Map<String, Integer> flags = new HashMap<>();
+        JSONObject saved = config.optJSONObject(KEY_FLAGS);
+        if (saved == null) {
+            for (String k : loadSet(config, KEY_LAUNCHER_HIDDEN_PKGS)) flags.put(k, HIDE_LAUNCHER);
+            for (String k : loadSet(config, KEY_HIDDEN_PKGS)) flags.put(k, HIDE_ALL);
+        } else {
+            java.util.Iterator<String> keys = saved.keys();
+            while (keys.hasNext()) {
+                String k = keys.next();
+                int value = saved.optInt(k, 0) & HIDE_ALL;
+                if (value != 0) flags.put(k, value);
+            }
+        }
+        mFlags = flags;
     }
 
     private Set<String> loadSet(JSONObject config, String key) {
@@ -164,17 +184,23 @@ public class AppHideRepository {
         return result;
     }
 
-    private void scheduleSave() {
-        mBgHandler.post(() -> {
-            JSONArray hiddenArr = new JSONArray(mHiddenPackages);
-            JSONArray launcherHiddenArr = new JSONArray(mLauncherHiddenPackages);
-            SandboxConfigStorage.updateConfig(mContentResolver, config -> {
-                try {
-                    config.put(KEY_HIDDEN_PKGS, hiddenArr);
-                    config.put(KEY_LAUNCHER_HIDDEN_PKGS, launcherHiddenArr);
-                } catch (JSONException ignored) {
-                }
-            });
+    private void saveConfig() {
+        // Both load and save run on the background handler after initialization.
+        // Publish a snapshot before calling SettingsProvider, outside the writer lock.
+        final Map<String, Integer> snapshot;
+        synchronized (this) {
+            snapshot = mFlags;
+            mSavePending = false;
+        }
+        JSONObject flags = new JSONObject(snapshot);
+        SandboxConfigStorage.updateConfig(mContentResolver, config -> {
+            try {
+                config.put(KEY_FLAGS, flags);
+                config.remove(KEY_HIDDEN_PKGS);
+                config.remove(KEY_LAUNCHER_HIDDEN_PKGS);
+            } catch (JSONException e) {
+                throw new IllegalStateException(e);
+            }
         });
     }
 
