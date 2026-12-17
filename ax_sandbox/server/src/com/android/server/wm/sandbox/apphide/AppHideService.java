@@ -31,7 +31,9 @@ public class AppHideService {
         mRepository = repository;
         mNotificationController = notificationController;
         if (mNotificationController != null) {
-            mNotificationController.setPackageHiddenChecker((pkg) -> mRepository.isPackageHidden(pkg, 0));
+            mNotificationController.setPackageHiddenChecker((pkg, userId) ->
+                    (mRepository.getFlags(pkg, userId)
+                            & android.app.AxSandboxManager.HIDE_NOTIFICATIONS) != 0);
         }
         sInstance = this;
     }
@@ -89,15 +91,17 @@ public class AppHideService {
         if (mNotificationController != null) mNotificationController.onHiddenNotificationRemoved(key);
     }
 
-    public void clearNotificationsForPackage(String packageName) {
-        if (mNotificationController != null) mNotificationController.clearNotificationsForPackage(packageName);
+    public void clearNotificationsForPackage(String packageName, int userId) {
+        if (mNotificationController != null) {
+            mNotificationController.clearNotificationsForPackage(packageName, userId);
+        }
     }
 
     public boolean isPackageLockable(String packageName, int userId) {
         if (TextUtils.isEmpty(packageName) || AppLockService.BLACKLISTED_PACKAGES.contains(packageName)) {
             return false;
         }
-        if (mRepository.isPackageHidden(packageName, userId) || mRepository.isPackageHiddenFromLauncher(packageName, userId)) {
+        if (mRepository.getFlags(packageName, userId) != 0) {
             return true;
         }
         LauncherApps launcherApps = getLauncherApps();

@@ -68,10 +68,11 @@ public final class AxSandboxService extends SystemService {
             mIsolationService.removeSandboxedPackage(packageName, userId);
             if (removedForAll || userId == 0) {
                 mAppLockService.cleanupPackage(packageName, 999);
-                mAppHideService.setPackageHidden(packageName, false, 999);
+                if (removedForAll) mAppHideService.setPackageHidden(packageName, false, 999);
                 mIsolationService.removeSandboxedPackage(packageName, 999);
             }
-            mAppHideService.clearNotificationsForPackage(packageName);
+            mAppHideService.clearNotificationsForPackage(packageName,
+                    removedForAll ? UserHandle.USER_ALL : userId);
         }
     };
 
@@ -275,6 +276,38 @@ public final class AxSandboxService extends SystemService {
 
     public void unregisterAppSessionListener(IAppSessionListener listener) {
         mAppLockService.unregisterAppSessionListener(listener);
+    }
+
+    public int getHideFlags(String pkg, int userId) {
+        return mAppHideRepository.getFlags(pkg, userId);
+    }
+
+    public int updateHideFlags(String pkg, int userId, int mask, int values) {
+        if (values != 0 && !mAppHideService.isPackageLockable(pkg, userId)) {
+            return getHideFlags(pkg, userId);
+        }
+        if (mAppHideRepository.updateFlags(pkg, userId, mask, values)
+                && (mask & android.app.AxSandboxManager.HIDE_NOTIFICATIONS) != 0
+                && !hidesNotifications(pkg, userId)) {
+            mAppHideService.clearNotificationsForPackage(pkg, userId);
+        }
+        return getHideFlags(pkg, userId);
+    }
+
+    public boolean hidesNotifications(String pkg, int userId) {
+        return (getHideFlags(pkg, userId) & android.app.AxSandboxManager.HIDE_NOTIFICATIONS) != 0;
+    }
+
+    public boolean blocksActivityLaunch(String pkg, int userId) {
+        return (getHideFlags(pkg, userId) & android.app.AxSandboxManager.BLOCK_LAUNCHES) != 0;
+    }
+
+    public boolean hidesFromApps(String pkg, int userId) {
+        return (getHideFlags(pkg, userId) & android.app.AxSandboxManager.HIDE_DISCOVERY) != 0;
+    }
+
+    public boolean hidesInstallSource(String pkg, int userId) {
+        return (getHideFlags(pkg, userId) & android.app.AxSandboxManager.HIDE_INSTALL_SOURCE) != 0;
     }
 
     public boolean isPackageHidden(String packageName, int userId) {
