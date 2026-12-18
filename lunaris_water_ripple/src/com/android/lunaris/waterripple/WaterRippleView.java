@@ -35,7 +35,9 @@ import android.os.RemoteException;
 import android.util.Log;
 import android.view.Choreographer;
 import android.view.Display;
+import android.view.PixelCopy;
 import android.view.Surface;
+import android.view.Window;
 import android.view.SurfaceControl;
 import android.view.View;
 import android.view.ViewRootImpl;
@@ -70,6 +72,13 @@ public final class WaterRippleView extends View {
     private boolean mFullscreen;
     private boolean mUnlockEffect;
     private boolean mPlayed;
+    private Window mPreviewWindow;
+
+    /** Use a single snapshot of the caller's own window for a Settings preview. */
+    public void setPreviewWindow(Window window) {
+        if (mPlayed) throw new IllegalStateException("Preview already started");
+        mPreviewWindow = window;
+    }
 
     public WaterRippleView(Context context) {
         super(context);
@@ -114,7 +123,7 @@ public final class WaterRippleView extends View {
             finish(false);
             return;
         }
-        mMain.postDelayed(mSetupTimeout, SETUP_TIMEOUT_MS);
+        mMain.postDelayed(mSetupTimeout, mPreviewWindow == null ? SETUP_TIMEOUT_MS : 600);
         mMain.postDelayed(mDeadline, mDurationMs);
         getViewTreeObserver().addOnPreDrawListener(mPreDraw);
         invalidate();
@@ -171,6 +180,9 @@ public final class WaterRippleView extends View {
         private final int mWidth = getWidth();
         private final int mHeight = getHeight();
         private final Rect mCrop;
+        private final Rect mWindowCrop = new Rect();
+        private float mPreviewScaleX = 1f;
+        private float mPreviewScaleY = 1f;
         private final int[] mSurfacePosition = new int[2];
         private final float mNormalizedX;
         private final float mNormalizedY;
@@ -205,8 +217,23 @@ public final class WaterRippleView extends View {
             getLocationOnScreen(location);
             mCrop = new Rect(location[0], location[1], location[0] + mWidth, location[1] + mHeight);
             getLocationInSurface(mSurfacePosition);
-            mNormalizedX = (mOriginX - location[0]) / mWidth;
-            mNormalizedY = (mOriginY - location[1]) / mHeight;
+            if (mPreviewWindow != null) {
+                // Preview origins are local. The phone header may scale its entire subtree.
+                mNormalizedX = mOriginX / mWidth;
+                mNormalizedY = mOriginY / mHeight;
+                android.graphics.Matrix matrix = new android.graphics.Matrix();
+                transformMatrixToGlobal(matrix);
+                android.graphics.RectF bounds = new android.graphics.RectF(0, 0, mWidth, mHeight);
+                matrix.mapRect(bounds);
+                mPreviewScaleX = bounds.width() / mWidth;
+                mPreviewScaleY = bounds.height() / mHeight;
+                getLocationInWindow(location);
+                mWindowCrop.set(location[0], location[1], location[0] + Math.round(bounds.width()),
+                        location[1] + Math.round(bounds.height()));
+            } else {
+                mNormalizedX = (mOriginX - location[0]) / mWidth;
+                mNormalizedY = (mOriginY - location[1]) / mHeight;
+            }
             Display display = getDisplay();
             mDisplayId = display.getDisplayId();
             mRotation = display.getRotation();
@@ -249,6 +276,9 @@ public final class WaterRippleView extends View {
                     mLayer = new SurfaceControl.Builder().setName(TAG).setParent(mParent)
                             .setBLASTLayer().setHidden(true).build();
                     try (SurfaceControl.Transaction transaction = new SurfaceControl.Transaction()) {
+                        if (mPreviewWindow != null) {
+                            transaction.setScale(mLayer, mPreviewScaleX, mPreviewScaleY);
+                        }
                         transaction.setLayer(mLayer, 1)
                                 .setPosition(mLayer, mSurfacePosition[0], mSurfacePosition[1])
                                 .setWindowCrop(mLayer, mWidth, mHeight).apply();
@@ -280,7 +310,11 @@ public final class WaterRippleView extends View {
                 } else {
                     uploadResource(1, R.drawable.water_ripple_reflection);
                 }
-                requestBackground();
+                if (mPreviewWindow == null) {
+                    requestBackground();
+                } else {
+                    copyPreview(textureLimit);
+                }
                 mChoreographer = Choreographer.getInstance();
                 mChoreographer.postFrameCallback(this);
             } catch (RuntimeException | RemoteException | LinkageError | OutOfMemoryError exception) {
@@ -288,6 +322,30 @@ public final class WaterRippleView extends View {
             } finally {
                 if (mStopped) cleanup();
             }
+        }
+
+        private void copyPreview(int limit) {
+            float scale = Math.min(1f, limit / (float) Math.max(mWidth, mHeight));
+            Bitmap copy = Bitmap.createBitmap(Math.max(1, Math.round(mWidth * scale)),
+                    Math.max(1, Math.round(mHeight * scale)), Bitmap.Config.ARGB_8888);
+            PixelCopy.request(mPreviewWindow, mWindowCrop, copy, result -> {
+                try {
+                    if (mStopped || mCleaned) return;
+                    require(result == PixelCopy.SUCCESS);
+                    Bitmap texture = copy.copy(Bitmap.Config.HARDWARE, false);
+                    if (texture == null) throw new IllegalStateException("Missing preview texture");
+                    try (HardwareBuffer buffer = texture.getHardwareBuffer()) {
+                        require(WaterRippleNative.uploadBackground(mNativeHandle, buffer));
+                        mBackgroundReady = true;
+                    } finally {
+                        texture.recycle();
+                    }
+                } catch (RuntimeException | LinkageError | OutOfMemoryError error) {
+                    fail(error);
+                } finally {
+                    copy.recycle();
+                }
+            }, mHandler);
         }
 
         private synchronized void onCapture(ScreenshotHardwareBuffer capture, int status) {
@@ -369,13 +427,16 @@ public final class WaterRippleView extends View {
         public void doFrame(long frameTimeNanos) {
             if (mStopped) return;
             try {
-                updateBackground();
-                requestBackground();
+                if (mPreviewWindow == null) {
+                    updateBackground();
+                    requestBackground();
+                }
                 if (!mBackgroundReady) {
                     mChoreographer.postFrameCallback(this);
                     return;
                 }
-                if (System.nanoTime() - mLastBackgroundNs > SETUP_TIMEOUT_MS * 1_000_000L) {
+                if (mPreviewWindow == null
+                        && System.nanoTime() - mLastBackgroundNs > SETUP_TIMEOUT_MS * 1_000_000L) {
                     throw new IllegalStateException("Live background capture stalled");
                 }
                 long elapsedNs = Math.max(0, frameTimeNanos - mStartNs);
