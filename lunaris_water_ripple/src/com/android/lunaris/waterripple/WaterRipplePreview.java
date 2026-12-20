@@ -37,6 +37,7 @@ public final class WaterRipplePreview extends TextureView implements TextureView
     private float xFraction;
     private float yFraction;
     private boolean ready;
+    private float durationScale = 1f;
 
     public WaterRipplePreview(Context context, Window window, Bitmap scene, int style,
             boolean highRate, boolean wide, Runnable done) {
@@ -52,6 +53,12 @@ public final class WaterRipplePreview extends TextureView implements TextureView
     }
 
     public void play(int x, int y) {
+        play(x, y, 100);
+    }
+
+    /** Scale the shader simulation and fade together, preserving the OS animator scale. */
+    public void play(int x, int y, int durationPercent) {
+        durationScale = durationPercent > 0 ? durationPercent / 100f : 1f;
         xFraction = x / (float) Math.max(1, getWidth());
         yFraction = y / (float) Math.max(1, getHeight());
         ready = true;
@@ -88,7 +95,7 @@ public final class WaterRipplePreview extends TextureView implements TextureView
         private final int width = getWidth();
         private final int height = getHeight();
         private final long duration = Math.max(1L, Math.round((wide ? 1400f : 800f)
-                * ValueAnimator.getDurationScale()));
+                * durationScale * ValueAnimator.getDurationScale()));
         private Handler worker;
         private Choreographer choreographer;
         private volatile boolean mStopped;
