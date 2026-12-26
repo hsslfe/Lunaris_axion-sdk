@@ -183,7 +183,10 @@ class AxViewBackdropBlur @JvmOverloads constructor(
     // surface as a blur source or start tracking frames just to draw the rim.
     internal fun hasStaticEffects(): Boolean =
         applyGlobalCustomization && customizationState.effectsWithoutBlur &&
-            customizationState.windowBlurDisabled &&
+            (customizationState.windowBlurDisabled ||
+                (useSettingsBlurRadius && !globalBlurEnabled) ||
+                (sourceView == null && windowSourceView == null &&
+                    (!crossWindowBlurEnabled || !AxBlurSupport.supportsCrossWindowBlur()))) &&
             (customizationState.tintEnabled || (applyGlobalRim && customizationState.rim.enabled))
 
     fun isCrossWindowBlurActive(): Boolean {

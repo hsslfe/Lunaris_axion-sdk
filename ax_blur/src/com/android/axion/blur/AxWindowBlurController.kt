@@ -168,7 +168,9 @@ class AxWindowBlurController @JvmOverloads constructor(
         } else {
             0
         }
-        val resolvedRim = if (settings.enabled && blurSupported) {
+        // The rim is a drawable and remains usable with a zero blur radius.
+        val resolvedRim = if ((settings.enabled && blurSupported) ||
+            settings.customization.effectsWithoutBlur) {
             settings.customization.resolveRim(rim)
         } else {
             AxBlurRim.None

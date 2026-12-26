@@ -324,7 +324,9 @@ fun Modifier.axBlurBackground(
         }
         drawContent()
     }.axBlurRim(
-        rim = if (blurEnabled) overrides.resolveRim(rim) else AxBlurRim.None,
+        rim = if (blurEnabled || (enabled && overrides.effectsWithoutBlur)) {
+            overrides.resolveRim(rim)
+        } else AxBlurRim.None,
         shape = shape ?: if (cornerRadius.isSpecified) RoundedCornerShape(cornerRadius) else RoundedCornerShape(50),
     )
 }
