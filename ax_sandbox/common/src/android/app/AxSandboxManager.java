@@ -19,6 +19,8 @@ import android.annotation.SystemService;
 import android.content.Context;
 import android.os.RemoteException;
 
+import com.android.internal.app.AppListRule;
+import com.android.internal.app.AppListTemplate;
 import com.android.internal.app.HiddenNotificationInfo;
 import com.android.internal.app.IAppLockStateListener;
 import com.android.internal.app.IAppSessionListener;
@@ -464,6 +466,65 @@ public class AxSandboxManager {
     public String getSpoofedSetting(@NonNull String callingPackage, @NonNull String settingName, int userId) {
         try {
             return getService().getSandboxSpoofedSetting(callingPackage, settingName, userId);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    @Nullable
+    public AppListRule getAppListRule(@NonNull String packageName, int userId) {
+        try {
+            return getService().getSandboxAppListRule(packageName, userId);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    @NonNull
+    public List<AppListRule> getAppListRules() {
+        try {
+            return getService().getSandboxAppListRules();
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    public void setAppListRule(@NonNull AppListRule rule) {
+        try {
+            getService().setSandboxAppListRule(rule);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    public void removeAppListRule(@NonNull String packageName, int userId) {
+        try {
+            getService().removeSandboxAppListRule(packageName, userId);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    @NonNull
+    public List<AppListTemplate> getAppListTemplates() {
+        try {
+            return getService().getSandboxAppListTemplates();
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    public void setAppListTemplate(@NonNull AppListTemplate template) {
+        try {
+            getService().setSandboxAppListTemplate(template);
+        } catch (RemoteException e) {
+            throw e.rethrowFromSystemServer();
+        }
+    }
+
+    public void removeAppListTemplate(@NonNull String name) {
+        try {
+            getService().removeSandboxAppListTemplate(name);
         } catch (RemoteException e) {
             throw e.rethrowFromSystemServer();
         }

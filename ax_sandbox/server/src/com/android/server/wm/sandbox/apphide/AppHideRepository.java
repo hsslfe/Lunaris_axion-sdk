@@ -93,7 +93,7 @@ public class AppHideRepository {
     }
 
     public boolean isPackageHidden(String pkg, int userId) {
-        return getFlags(pkg, userId) == HIDE_ALL;
+        return !mFlags.isEmpty() && !TextUtils.isEmpty(pkg) && getFlags(pkg, userId) == HIDE_ALL;
     }
 
     public boolean isPackageHiddenFromLauncher(String pkg, int userId) {

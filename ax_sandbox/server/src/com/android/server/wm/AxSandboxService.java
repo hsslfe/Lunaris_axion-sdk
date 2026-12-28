@@ -9,6 +9,8 @@ import android.content.IntentFilter;
 import android.net.Uri;
 import android.os.UserHandle;
 
+import com.android.internal.app.AppListRule;
+import com.android.internal.app.AppListTemplate;
 import com.android.internal.app.HiddenNotificationInfo;
 import com.android.internal.app.IAppLockStateListener;
 import com.android.internal.app.IAppSessionListener;
@@ -70,10 +72,12 @@ public final class AxSandboxService extends SystemService {
             mAppLockService.cleanupPackage(packageName, userId);
             mAppHideService.setPackageHidden(packageName, false, userId);
             mIsolationService.removeSandboxedPackage(packageName, userId);
+            mAppListService.removeRule(packageName, userId);
             if (removedForAll || userId == 0) {
                 mAppLockService.cleanupPackage(packageName, 999);
                 if (removedForAll) mAppHideService.setPackageHidden(packageName, false, 999);
                 mIsolationService.removeSandboxedPackage(packageName, 999);
+                mAppListService.removeRule(packageName, 999);
             }
             mAppHideService.clearNotificationsForPackage(packageName,
                     removedForAll ? UserHandle.USER_ALL : userId);
@@ -407,5 +411,37 @@ public final class AxSandboxService extends SystemService {
 
     public String getSpoofedSetting(String callingPackage, String settingName, int userId) {
         return mSpoofService.getSpoofedSetting(callingPackage, settingName, userId);
+    }
+
+    public boolean hasAppListRule(String packageName, int userId) {
+        return mAppListService.hasRule(packageName, userId);
+    }
+
+    public AppListRule getAppListRule(String packageName, int userId) {
+        return mAppListService.getRule(packageName, userId);
+    }
+
+    public List<AppListRule> getAppListRules() {
+        return mAppListService.getRules();
+    }
+
+    public void setAppListRule(AppListRule rule) {
+        mAppListService.setRule(rule);
+    }
+
+    public void removeAppListRule(String packageName, int userId) {
+        mAppListService.removeRule(packageName, userId);
+    }
+
+    public List<AppListTemplate> getAppListTemplates() {
+        return mAppListService.getTemplates();
+    }
+
+    public void setAppListTemplate(AppListTemplate template) {
+        mAppListService.setTemplate(template);
+    }
+
+    public void removeAppListTemplate(String name) {
+        mAppListService.removeTemplate(name);
     }
 }

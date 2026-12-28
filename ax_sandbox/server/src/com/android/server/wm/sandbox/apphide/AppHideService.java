@@ -10,6 +10,7 @@ import android.text.TextUtils;
 import com.android.internal.app.HiddenNotificationInfo;
 import com.android.internal.app.IHiddenNotificationListener;
 import com.android.server.wm.AppLockService;
+import com.android.server.wm.sandbox.applist.AppListService;
 
 import java.util.Collections;
 import java.util.List;
@@ -49,13 +50,25 @@ public class AppHideService {
         return mRepository.isPackageHidden(packageName, userId);
     }
 
+    public boolean isHiddenFromApps(String packageName, int userId) {
+        return mRepository.isPackageHidden(packageName, userId)
+                && !AppListService.isProtectedPackage(packageName);
+    }
+
+    public boolean canSeeHiddenPackages(String callingPackage) {
+        return AppLockService.BLACKLISTED_PACKAGES.contains(callingPackage)
+                || AppListService.isProtectedPackage(callingPackage);
+    }
+
     public boolean isPackageHiddenFromLauncher(String packageName, int userId) {
         return mRepository.isPackageHiddenFromLauncher(packageName, userId);
     }
 
     public void setPackageHidden(String packageName, boolean hidden, int userId) {
         if (hidden && !isPackageLockable(packageName, userId)) return;
-        mRepository.setPackageHidden(packageName, hidden, userId);
+        if (mRepository.setPackageHidden(packageName, hidden, userId)) {
+            AppListService.invalidatePackageCaches();
+        }
     }
 
     public void setPackageHiddenFromLauncher(String packageName, boolean hidden, int userId) {
