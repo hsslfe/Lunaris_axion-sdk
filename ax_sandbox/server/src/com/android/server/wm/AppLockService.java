@@ -296,6 +296,10 @@ public class AppLockService {
         return startAuthPrompt(next, "lockApp->AxSandbox");
     }
 
+    public boolean checkLockBeforeStart(ActivityRecord r) {
+        return isAppLocked(r) && startAuthPrompt(r, "startActivity->AxSandbox");
+    }
+
     public boolean checkUnlockApp(ActivityRecord r, int resultCode, Intent data) {
         if (r.requestCode != mRequestCode || r.intent == null || !isAuthActivity(r.intent.getComponent())) {
             return false;
@@ -396,6 +400,7 @@ public class AppLockService {
         }
         if (hideTarget) {
             hideBlockedTarget(target);
+            raiseBuriedPrompt(target, pendingKey);
             return true;
         }
 
@@ -429,6 +434,22 @@ public class AppLockService {
         }
     }
 
+    private void raiseBuriedPrompt(ActivityRecord target, String pendingKey) {
+        final Task task = target.getTask();
+        if (task == null || task.topRunningActivityLocked() != target) {
+            return;
+        }
+        final ActivityRecord prompt = task.getActivity(r -> isMatchingAuthPrompt(r, pendingKey));
+        if (prompt == null) {
+            return;
+        }
+        prompt.resultTo = target;
+        mPendingTargets.put(pendingKey, target);
+        task.moveActivityToFront(prompt);
+        Slog.d(TAG, "raised buried prompt " + pendingKey);
+        postResume(target);
+    }
+
     /**
      * Makes sure the prompt actually gets resumed when it was started for an app that is not on
      * the default display (freeform window on a virtual display, e.g. LMOFreeform).
@@ -441,9 +462,13 @@ public class AppLockService {
      * its task was moved to the default display.
      */
     private void resumePromptAfterStart(ActivityRecord target) {
-        if (target.getDisplayId() == Display.DEFAULT_DISPLAY) {
+        if (target.getDisplayId() == Display.DEFAULT_DISPLAY && !target.inMultiWindowMode()) {
             return;
         }
+        postResume(target);
+    }
+
+    private void postResume(ActivityRecord target) {
         final Task rootTask = target.getRootTask();
         if (rootTask == null) {
             return;
@@ -451,6 +476,7 @@ public class AppLockService {
         mAtms.mH.post(() -> {
             synchronized (mAtms.mGlobalLock) {
                 if (rootTask.isAttached()) {
+                    mAtms.mRootWindowContainer.ensureActivitiesVisible();
                     mAtms.mRootWindowContainer.resumeFocusedTasksTopActivities(
                             rootTask, null /* target */);
                 }

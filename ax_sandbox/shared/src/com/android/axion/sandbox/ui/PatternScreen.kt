@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.captionBarPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -169,6 +170,7 @@ fun PatternScreen(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .captionBarPadding()
             .background(MaterialTheme.colorScheme.surfaceContainer)
     ) {
         ZoomFadeContainer(
@@ -179,6 +181,7 @@ fun PatternScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .align(Alignment.Center)
+                    .shrinkToFit()
                     .padding(32.dp)
             ) {
                 BouncerPrompt(

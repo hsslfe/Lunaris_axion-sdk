@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.captionBarPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -141,6 +142,7 @@ fun LockScreen(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .captionBarPadding()
             .background(MaterialTheme.colorScheme.surfaceContainer)
     ) {
         ZoomFadeContainer(
@@ -151,6 +153,7 @@ fun LockScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .align(Alignment.Center)
+                    .shrinkToFit()
                     .padding(32.dp)
             ) {
                 BouncerPrompt(

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.captionBarPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -149,6 +150,7 @@ fun PasswordScreen(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .captionBarPadding()
             .background(MaterialTheme.colorScheme.surfaceContainer)
     ) {
         ZoomFadeContainer(
@@ -159,6 +161,7 @@ fun PasswordScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .align(Alignment.Center)
+                    .shrinkToFit()
                     .padding(32.dp)
                     .widthIn(max = 400.dp)
             ) {

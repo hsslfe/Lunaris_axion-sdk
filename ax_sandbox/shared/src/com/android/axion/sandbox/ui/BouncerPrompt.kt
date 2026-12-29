@@ -19,11 +19,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+
+private val MinPromptWidth = 344.dp
 
 data class BouncerPromptMessage(
     val title: String,
@@ -132,5 +139,36 @@ fun ZoomFadeContainer(
         }
     ) {
         content()
+    }
+}
+
+internal fun Modifier.shrinkToFit(): Modifier = layout { measurable, constraints ->
+    if (!constraints.hasBoundedWidth || !constraints.hasBoundedHeight) {
+        val placeable = measurable.measure(constraints)
+        return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+    val placeable = measurable.measure(
+        constraints.copy(
+            maxWidth = max(constraints.maxWidth, MinPromptWidth.roundToPx()),
+            maxHeight = Constraints.Infinity
+        )
+    )
+    val fit = min(
+        constraints.maxWidth / placeable.width.coerceAtLeast(1).toFloat(),
+        constraints.maxHeight / placeable.height.coerceAtLeast(1).toFloat()
+    )
+    if (fit >= 1f) {
+        return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+    val width = (placeable.width * fit).roundToInt()
+    val height = (placeable.height * fit).roundToInt()
+    layout(width, height) {
+        placeable.placeWithLayer(
+            (width - placeable.width) / 2,
+            (height - placeable.height) / 2
+        ) {
+            scaleX = fit
+            scaleY = fit
+        }
     }
 }

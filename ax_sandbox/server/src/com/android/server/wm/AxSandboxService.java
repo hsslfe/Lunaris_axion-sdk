@@ -213,6 +213,10 @@ public final class AxSandboxService extends SystemService {
         return mAppLockService.checkLockApp(prev, next);
     }
 
+    public boolean checkLockBeforeStart(ActivityRecord r) {
+        return mAppLockService.checkLockBeforeStart(r);
+    }
+
     public boolean checkUnlockApp(ActivityRecord r, int resultCode, Intent resultData) {
         return mAppLockService.checkUnlockApp(r, resultCode, resultData);
     }
