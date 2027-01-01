@@ -88,8 +88,12 @@ public class SandboxIsolationRepository {
         return 0;
     }
 
+    public boolean hasSandboxedPackages() {
+        return !mSandboxedPackages.isEmpty();
+    }
+
     public boolean isPackageSandboxed(String packageName, int userId) {
-        if (TextUtils.isEmpty(packageName)) return false;
+        if (mSandboxedPackages.isEmpty() || TextUtils.isEmpty(packageName)) return false;
         return mSandboxedPackages.contains(toKey(packageName, userId));
     }
 

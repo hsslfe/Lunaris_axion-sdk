@@ -16,6 +16,10 @@ public class SandboxIsolationService {
         sInstance = this;
     }
 
+    public boolean hasSandboxedPackages() {
+        return mRepository.hasSandboxedPackages();
+    }
+
     public boolean isPackageSandboxed(String packageName, int userId) {
         return mRepository.isPackageSandboxed(packageName, userId);
     }
